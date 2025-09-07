@@ -1,0 +1,189 @@
+@startuml
+!theme plain
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName Arial
+skinparam defaultFontSize 10
+
+title Local Giftee Pass — System Flow Diagram\n(US-only • Wallet-native • In-person only)
+
+' Define layer colors
+skinparam rectangle {
+    BackgroundColor<<presentation>> #E3F2FD
+    BackgroundColor<<application>> #F3E5F5
+    BackgroundColor<<integration>> #E8F5E8
+    BackgroundColor<<external>> #FFF3E0
+    BackgroundColor<<notification>> #FCE4EC
+    BackgroundColor<<payment>> #FFEBEE
+    BackgroundColor<<analytics>> #F1F8E9
+}
+
+' ===================================================
+' ================ PRESENTATION LAYER ===============
+' ===================================================
+rectangle "PRESENTATION LAYER" as presentation_layer {
+    rectangle "Mobile Web PWA" as MobileWeb <<presentation>>
+    rectangle "Checkout UI" as CheckoutUI <<presentation>>
+    rectangle "Wallet (iOS/Android)" as Wallet <<presentation>>
+    
+    note right of MobileWeb
+        • WCAG 2.1 AA compliance
+        • 44px touch targets
+        • Edge banners: "US usage only"
+        • Progressive Web App
+    end note
+    
+    note right of CheckoutUI
+        • Gift flow (G1-G10)
+        • Recipient flow (R1-R5)
+        • Manage interface
+        • Split tender helpers
+    end note
+}
+
+' ===================================================
+' ================ APPLICATION LAYER =================
+' ===================================================
+rectangle "APPLICATION LAYER" as application_layer {
+    rectangle "Platform Backend" as PlatformBackend <<application>>
+    rectangle "Suggested Experiences" as SuggestedExperiences <<application>>
+    rectangle "Webhooks Handler" as Webhooks <<application>>
+    
+    note right of PlatformBackend
+        • Gift lifecycle management
+        • Real-time authorization (RTA)
+        • US-only policy enforcement
+        • MCC allowlist validation
+        • Tip buffer management
+        • Cancel/refund logic
+    end note
+    
+    note right of SuggestedExperiences
+        • City/theme-based curation
+        • Non-binding recommendations
+        • Experience discovery
+    end note
+}
+
+' ===================================================
+' ================ INTEGRATION LAYER =================
+' ===================================================
+rectangle "INTEGRATION LAYER" as integration_layer {
+    rectangle "Notification Service" as NotificationSvc <<integration>>
+    rectangle "Email Channel" as EmailChannel <<notification>>
+    rectangle "SMS Channel" as SMSChannel <<notification>>
+    rectangle "Analytics Engine" as Analytics <<analytics>>
+    
+    note right of NotificationSvc
+        • Multi-channel delivery
+        • Rate limiting (3/hour)
+        • Delivery status tracking
+        • Scheduled delivery
+    end note
+    
+    note right of Analytics
+        • Funnel tracking
+        • Feature flag metrics
+        • Delivery success rates
+        • Claim-to-spend analytics
+    end note
+}
+
+' ===================================================
+' ================= EXTERNAL LAYER ===================
+' ===================================================
+rectangle "EXTERNAL SERVICES LAYER" as external_layer {
+    rectangle "Stripe Payments" as StripePayments <<payment>>
+    rectangle "Stripe Issuing" as StripeIssuing <<payment>>
+    rectangle "Merchant POS" as MerchantPOS <<external>>
+    rectangle "Payment Network" as Network <<external>>
+    rectangle "Acquirer" as Acquirer <<external>>
+    rectangle "Issuer (Stripe)" as IssuerStripe <<payment>>
+    
+    note right of StripePayments
+        • PaymentIntent creation
+        • Apple/Google Pay support
+        • 3DS/SCA handling
+        • Fee calculation (4%)
+        • Auto-make-whole charges
+    end note
+    
+    note right of StripeIssuing
+        • Virtual prepaid cards
+        • US-only program
+        • Wallet provisioning
+        • Partial approval support
+    end note
+}
+
+' ===================================================
+' ================= USER ACTORS ======================
+' ===================================================
+actor "Gifter" as Gifter
+actor "Recipient" as Recipient
+
+' ===================================================
+' ============== MAIN FLOW CONNECTIONS ===============
+' ===================================================
+
+' Gifter Journey (G1-G10)
+Gifter --> MobileWeb : Access PWA
+MobileWeb --> CheckoutUI : Load interface
+CheckoutUI --> PlatformBackend : Process gift creation
+CheckoutUI --> StripePayments : Handle payment
+StripePayments --> Webhooks : payment_intent.succeeded
+Webhooks --> PlatformBackend : Process success
+PlatformBackend --> StripeIssuing : Create virtual card
+StripeIssuing --> Wallet : Provision pass
+PlatformBackend --> NotificationSvc : Trigger delivery
+NotificationSvc --> EmailChannel : Send email
+NotificationSvc --> SMSChannel : Send SMS
+CheckoutUI --> Analytics : Track events
+
+' Recipient Journey (R1-R5)
+Recipient --> MobileWeb : Open claim link
+MobileWeb --> CheckoutUI : Render recipient flow
+CheckoutUI --> Wallet : Add to wallet
+Recipient --> SuggestedExperiences : Browse experiences
+
+' In-store Payment Flow
+Recipient --> MerchantPOS : Tap to pay
+MerchantPOS --> Acquirer : Auth request
+Acquirer --> Network : Forward request
+Network --> IssuerStripe : Authorization
+IssuerStripe --> PlatformBackend : RTA webhook
+PlatformBackend --> IssuerStripe : Approve/Decline
+IssuerStripe --> Network : Auth result
+Network --> Acquirer : Return result
+Acquirer --> MerchantPOS : Display result
+
+' Analytics & Monitoring
+EmailChannel --> PlatformBackend : Delivery status
+SMSChannel --> PlatformBackend : Delivery status
+PlatformBackend --> Analytics : Metrics & events
+CheckoutUI --> Analytics : User interactions
+StripePayments --> Analytics : Payment events
+
+' ===================================================
+' =================== KEY POLICIES ===================
+' ===================================================
+note top of presentation_layer
+    **GLOBAL POLICIES**
+    • US usage only (enforced at multiple layers)
+    • In-store contactless only
+    • Minimum gift amount: $25
+    • Processing fee: 4% of gift amount
+    • Cancel/refund before first spend
+    • Rate limiting: 3 resends per hour
+end note
+
+note bottom of external_layer
+    **PAYMENT AUTHORIZATION RULES**
+    • US merchants only (geographic validation)
+    • In-store transactions only (CNP blocked)
+    • MCC allowlist enforcement
+    • Tip buffer management
+    • Partial approval for split tender
+    • Auto-make-whole within limits
+end note
+
+@enduml
